@@ -1,0 +1,9 @@
+# Build outputs
+target/
+build/
+dist/
+src-tauri/gen/
+node_modules/
+.cargo-home/
+*.log
+.DS_Store
