@@ -52,13 +52,13 @@ RunDock brings **backend + frontend startup, live logs, build artifacts and Git 
 
 RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs in the system WebView (macOS WKWebView). It **does not bundle Chromium or a Node.js runtime**, and it is not an Electron shell:
 
-- **Tiny installer**: the v1.1.0 DMG is **3.2 MB**; the installed `RunDock.app` is about **9.6 MB**.
-- **Far less memory than a full IDE**: the v1.1.0 main process measured about **110–118 MB RSS** (varies with workspace size and open panes); system WebView processes are managed by macOS and measured separately. That is still a fraction of a full IDE that routinely needs 1 GB or more.
+- **Tiny installer**: the v1.1.1 DMG is **3.2 MB**; the installed `RunDock.app` is about **9.6 MB**.
+- **Far less memory than a full IDE**: the v1.1.1 main process measured about **110–120 MB RSS** (varies with workspace size and open panes); system WebView processes are managed by macOS and measured separately. That is still a fraction of a full IDE that routinely needs 1 GB or more.
 - **No heavyweight runtime startup**: launching needs only a native binary plus static frontend assets — no embedded browser engine or Node service to spin up first. That is a fraction of the cost of opening an IDE just to read logs.
 - **Optimized for frequent actions**: workspace scanning, process-group management, port/URL readiness parsing, Git calls and log reading all happen in Rust. Logs use ring buffers plus a virtualized list that renders only visible rows. Release builds enable `lto = true`, `codegen-units = 1`, `opt-level = "s"` and `strip = true` for a smaller, leaner binary.
 - **Comfortable to keep running**: leave it resident in the background and summon it with the global `⌥⌘L` hotkey; after an AI edit, one click restarts the project without waiting for an IDE to open, index and load the entire codebase.
 
-> Figures are measured on macOS with the v1.1.0 build (DMG / app bundle size and resident main process). Actual memory varies with workspace size, open panes, log volume and the system WebView version.
+> Figures are measured on macOS with the v1.1.1 build (DMG / app bundle size and resident main process). Actual memory varies with workspace size, open panes, log volume and the system WebView version.
 
 ## Screenshots
 
@@ -85,6 +85,7 @@ RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs 
 - Spring Boot detection: `@SpringBootApplication`, Maven multi-module projects, `spring.profiles.active` and ports from `application.yml`.
 - Frontend detection: `dev` / `serve` / `start` / `build` scripts from `package.json`; npm / pnpm / yarn and Vue CLI / Vite / Next / Nuxt.
 - Run modes: `Build before start (Maven package → java -jar)`, `java -jar`, `mvn spring-boot:run`, `package manager script`, or a custom command.
+- Picks a normal runnable jar and **skips `*-encrypted.jar`**; even an explicitly configured encrypted jar is refused with a clear error instead of being launched as the service.
 - Per-project options: Profile (auto-detected by default), JVM options, program arguments, custom commands, build command, working directory, environment variables, auto-restart count (1/2/3/5; the counter resets after 60s of stable running).
 - Port checks: suggests the project port, detects occupants before start and offers **Kill occupant & Start**; shows PID, port, URLs and live uptime while running.
 - Bulk actions: `Start backend (N)`, `Stop All (N)` (with confirmation), and `Presets` to start/stop groups of projects in a preset order.
@@ -133,7 +134,7 @@ RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs 
 
 Get the latest build from [Releases](https://github.com/mediocre20030928/RunDock/releases/latest):
 
-- `RunDock-1.1.0-arm64.dmg` (Apple Silicon)
+- `RunDock-1.1.1-arm64.dmg` (Apple Silicon)
 
 Install:
 

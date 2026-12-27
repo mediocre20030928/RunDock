@@ -199,6 +199,20 @@ pub fn build_launch_spec(project: &Project, settings: &Settings, overrides: &Ove
             } else {
                 project_jar
             };
+            if !jar.is_empty() && crate::scanner::is_encrypted_jar(&jar) {
+                return Spec {
+                    command_line: String::new(),
+                    cwd,
+                    label: "java -jar".to_string(),
+                    error: Some(format!(
+                        "已跳过 encrypted jar：{}（RunDock 不会自动启动 encrypted jar，请使用普通 jar 或重新打包）",
+                        jar
+                    )),
+                    warnings,
+                    env,
+                    mode: mode.to_string(),
+                };
+            }
             if jar.is_empty() && mode == "jar" {
                 return Spec {
                     command_line: String::new(),

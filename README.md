@@ -52,13 +52,13 @@ RunDock 把「启动后端 + 启动前端 + 看日志 + 打包产物 + 翻 Git �
 
 RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用系统自带 WebView（macOS WKWebView），**不打包 Chromium、不内置 Node.js 运行时**，也不是 Electron 壳：
 
-- **安装包极小**：v1.1.0 的 DMG 只有 **3.2 MB**，安装后的 `RunDock.app` 约 **9.6 MB**。
-- **内存占用远低于完整 IDE**：实测 1.1.0 主进程常驻约 **110–118 MB RSS**（随工作区规模与面板状态变化）；系统 WebView 进程由 macOS 管理，另计。相比动辄 1 GB 以上的完整 IDE，仍然只是一小部分。
+- **安装包极小**：v1.1.1 的 DMG 只有 **3.2 MB**，安装后的 `RunDock.app` 约 **9.6 MB**。
+- **内存占用远低于完整 IDE**：实测 1.1.1 主进程常驻约 **110–120 MB RSS**（随工作区规模与面板状态变化）；系统 WebView 进程由 macOS 管理，另计。相比动辄 1 GB 以上的完整 IDE，仍然只是一小部分。
 - **没有重量级运行时启动**：启动时只需要拉起一个原生二进制和静态前端资源，不需要先启动浏览器内核或 Node 服务；相比跑一个 IDE 只为看日志，打开成本低得多。
 - **为高频操作优化**：工作区扫描、进程组管理、端口/URL 就绪解析、Git 调用、日志读取都在 Rust 侧完成；日志使用环形缓冲 + 虚拟列表，只渲染可见行；发布构建启用 `lto = true`、`codegen-units = 1`、`opt-level = "s"`、`strip = true`，二进制更小、常驻更省。
 - **适合常驻**：可以一直开着放在后台，需要时用全局快捷键 `⌥⌘L` 唤出；改完代码点一下重启即可，不用等 IDE 打开、索引和加载整个工程。
 
-> 数据来源：v1.1.0 在本机 macOS 上对 DMG/应用包体积与运行中主进程的实测；实际内存会随工作区规模、面板状态、日志量和系统 WebView 版本变化。
+> 数据来源：v1.1.1 在本机 macOS 上对 DMG/应用包体积与运行中主进程的实测；实际内存会随工作区规模、面板状态、日志量和系统 WebView 版本变化。
 
 ## 界面预览
 
@@ -85,6 +85,7 @@ RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用�
 - Spring Boot：自动检测 `@SpringBootApplication`、Maven 多模块、`application.yml` 中的 `spring.profiles.active` 与端口。
 - 前端：读取 `package.json` 的 `dev` / `serve` / `start` / `build` 脚本，识别 npm / pnpm / yarn 与 Vue CLI / Vite / Next / Nuxt。
 - 运行模式：`启动前自动编译（Maven 打包 → java -jar）`、`java -jar`、`mvn spring-boot:run`、`包管理器脚本`、`自定义命令`。
+- 自动选择可运行的普通 jar，**跳过 `*-encrypted.jar`**；即使把 encrypted jar 手动设为启动 jar 也会拒绝启动并提示，避免把加密包误当服务启动。
 - 每个项目可配置：Profile（含自动识别）、JVM 参数、程序参数、自定义命令、打包命令、工作目录、环境变量、自动重启次数（1/2/3/5 次，稳定 60 秒重置计数）。
 - 端口检查：启动前检测建议端口是否被占用，展示占用进程并可「结束占用并启动」；运行时自动显示 PID/端口/URL/运行时长。
 - 批量操作：`启动后端 (N)`、`全部停止 (N)`（带确认）；`启动方案` 可按预设顺序启动/停止一组项目。
@@ -134,7 +135,7 @@ RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用�
 
 前往 [Releases](https://github.com/mediocre20030928/RunDock/releases/latest) 下载：
 
-- `RunDock-1.1.0-arm64.dmg`（Apple Silicon）
+- `RunDock-1.1.1-arm64.dmg`（Apple Silicon）
 
 安装步骤：
 

@@ -402,12 +402,13 @@ fn refresh_project_jar(core: &Arc<Core>, project: &mut Project) {
         return;
     }
     let artifacts = scan_artifacts(project);
-    if let Some(jar) = artifacts.into_iter().find(|a| a.kind == "file" && a.name.ends_with(".jar")) {
-        project.jar = Some(JarInfo { path: jar.path, name: jar.name, mtime: jar.mtime, size: jar.size });
-        let mut data = core.data.lock().unwrap();
-        if let Some(existing) = data.projects.get_mut(&project.id) {
-            existing.jar = project.jar.clone();
-        }
+    let jar = artifacts
+        .into_iter()
+        .find(|a| a.kind == "file" && a.name.ends_with(".jar") && !crate::scanner::is_encrypted_jar(&a.name));
+    project.jar = jar.map(|jar| JarInfo { path: jar.path, name: jar.name, mtime: jar.mtime, size: jar.size });
+    let mut data = core.data.lock().unwrap();
+    if let Some(existing) = data.projects.get_mut(&project.id) {
+        existing.jar = project.jar.clone();
     }
 }
 

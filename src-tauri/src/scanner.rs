@@ -143,6 +143,15 @@ fn find_spring_main_class(module_dir: &Path, deadline: Instant) -> Option<MainCl
     None
 }
 
+pub fn is_encrypted_jar(name: &str) -> bool {
+    let file = Path::new(name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or(name)
+        .to_ascii_lowercase();
+    file.ends_with(".jar") && file.contains("encrypted")
+}
+
 fn find_jar(module_dir: &Path, artifact_id: &Option<String>, final_name: &Option<String>) -> Option<JarInfo> {
     let target = module_dir.join("target");
     let entries = fs::read_dir(&target).ok()?;
@@ -153,6 +162,9 @@ fn find_jar(module_dir: &Path, artifact_id: &Option<String>, final_name: &Option
             continue;
         }
         if name.ends_with("-sources.jar") || name.ends_with("-javadoc.jar") || name.ends_with("-tests.jar") || name.ends_with(".original") {
+            continue;
+        }
+        if is_encrypted_jar(&name) {
             continue;
         }
         let mut score = 0;
@@ -414,14 +426,28 @@ pub fn scan_artifacts(project: &Project) -> Vec<Artifact> {
             name.ends_with(".jar") && !name.ends_with("-sources.jar") && !name.ends_with("-javadoc.jar") && !name.ends_with("-tests.jar") && !name.ends_with(".original")
                 || name.ends_with(".war")
         });
-        let mut artifacts: Vec<(bool, Artifact)> = names.into_iter().filter_map(|name| {
+        let mut artifacts: Vec<(bool, bool, Artifact)> = names.into_iter().filter_map(|name| {
             let artifact = file_artifact(&target, &name)?;
-            let preferred = project.artifact_id.as_deref().map(|aid| name == format!("{}.jar", aid)).unwrap_or(false);
-            Some((preferred, artifact))
+            let encrypted = is_encrypted_jar(&name);
+            let preferred = !encrypted
+                && project
+                    .artifact_id
+                    .as_deref()
+                    .map(|aid| {
+                        name == format!("{}.jar", aid)
+                            || (name.starts_with(&format!("{}-", aid)) && name.ends_with(".jar"))
+                    })
+                    .unwrap_or(false);
+            Some((preferred, encrypted, artifact))
         }).collect();
-        artifacts.sort_by(|a, b| (b.0 as u8).cmp(&(a.0 as u8)).then(b.1.mtime.cmp(&a.1.mtime)));
+        artifacts.sort_by(|a, b| {
+            (b.0 as u8)
+                .cmp(&(a.0 as u8))
+                .then((a.1 as u8).cmp(&(b.1 as u8)))
+                .then(b.2.mtime.cmp(&a.2.mtime))
+        });
         artifacts.truncate(5);
-        return artifacts.into_iter().map(|(preferred, mut artifact)| {
+        return artifacts.into_iter().map(|(preferred, _, mut artifact)| {
             if preferred { artifact.preferred = Some(true); }
             artifact
         }).collect();
