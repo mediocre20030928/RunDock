@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
+mod cli;
 mod command;
+mod control;
 mod git;
 mod hotkey;
+mod mcp;
 mod model;
+mod ops;
 mod port;
 mod process;
 mod scanner;
@@ -366,6 +370,9 @@ fn set_language(app: tauri::AppHandle, lang: String) {
 }
 
 fn main() {
+    if let Some(code) = cli::maybe_run() {
+        std::process::exit(code);
+    }
     let force_quit = Arc::new(AtomicBool::new(false));
     let force_setup = force_quit.clone();
 
@@ -381,6 +388,10 @@ fn main() {
         .setup(move |app| {
             let state = state::AppState::new(app.handle()).map_err(|error| error.to_string())?;
             app.manage(state);
+            let control_core = app.state::<state::AppState>().inner.clone();
+            if let Err(error) = control::start(app.handle().clone(), control_core) {
+                eprintln!("RunDock: agent control interface failed to start: {error}");
+            }
 
             let (menu, tray_menu) = build_menus(app.handle())?;
             app.set_menu(menu)?;
@@ -480,8 +491,9 @@ fn main() {
             }
         }
         tauri::RunEvent::Exit => {
+            let core = app_handle.state::<state::AppState>().inner.clone();
+            control::cleanup(&core);
             if !cleaned.swap(true, Ordering::SeqCst) {
-                let core = app_handle.state::<state::AppState>().inner.clone();
                 process::shutdown_all(&core);
             }
         }

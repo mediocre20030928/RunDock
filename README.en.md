@@ -9,6 +9,7 @@
     <a href="https://github.com/mediocre20030928/RunDock/releases/latest"><img src="https://img.shields.io/github/v/release/mediocre20030928/RunDock" alt="Latest release" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%2011%2B%20%7C%20Apple%20Silicon-lightgrey" alt="macOS 11+ | Apple Silicon" />
     <img src="https://img.shields.io/badge/backend-Rust-orange.svg" alt="Rust backend" />
+    <img src="https://img.shields.io/badge/agent-CLI%20%2B%20MCP-7c5cff.svg" alt="Agent CLI + MCP" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
   </p>
 </div>
@@ -30,6 +31,7 @@ It does not write code, autocomplete or host a language server. It focuses on on
 - **No heavy IDE needed just to run a project**: keep RunDock parked on your desktop and start, restart, stop, build, read logs, inspect ports and browse Git in one click.
 - **Pairs with any AI coding tool**: edit with your AI tool/editor while RunDock keeps the workspace scanned and ready. No model, account or cloud service is tied to RunDock.
 - **Local and native**: data, logs and processes stay on your machine. No cloud dependency, and no extra terminal window just to watch logs.
+- **Callable by AI agents**: a built-in `rundock` CLI and **MCP server** let Claude Code, Codex, Cursor and other agents start/restart/stop/build projects, read logs and inspect status. RunDock launches automatically if it is not running.
 - **Friendly to multi-service and frontend + backend work**: project tree, split-view consoles, workspace overview, TODO, build history and a bottom Git window cover the loop from "AI changed code" to "start → read logs → verify → build → inspect changes".
 
 > Keep writing code in the AI tool or editor you like. RunDock is not an IDE replacement — it is the lightweight runner carved out of the IDE.
@@ -46,17 +48,17 @@ RunDock brings **backend + frontend startup, live logs, build artifacts and Git 
 
 > The current release targets **macOS 11+ on Apple Silicon (arm64)**. Other platforms are not packaged; the source is primarily macOS-focused. See [Known limitations](#known-limitations--notes) for Windows / Linux status.
 
-## Performance: a Rust-native core that is light enough to replace a heavy IDE
+## Performance: a Rust-native core without the IDE baggage
 
 RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs in the system WebView (macOS WKWebView). It **does not bundle Chromium or a Node.js runtime**, and it is not an Electron shell:
 
-- **Tiny installer**: the v1.0.0 DMG is **3.1 MB**; the installed `RunDock.app` is about **9.4 MB**.
-- **Light resident footprint**: on this machine, the Rust main process sits at about **58 MB RSS** after launch; system WebView processes are managed by macOS and measured separately.
+- **Tiny installer**: the v1.1.0 DMG is **3.2 MB**; the installed `RunDock.app` is about **9.6 MB**.
+- **Far less memory than a full IDE**: the v1.1.0 main process measured about **110–118 MB RSS** (varies with workspace size and open panes); system WebView processes are managed by macOS and measured separately. That is still a fraction of a full IDE that routinely needs 1 GB or more.
 - **No heavyweight runtime startup**: launching needs only a native binary plus static frontend assets — no embedded browser engine or Node service to spin up first. That is a fraction of the cost of opening an IDE just to read logs.
 - **Optimized for frequent actions**: workspace scanning, process-group management, port/URL readiness parsing, Git calls and log reading all happen in Rust. Logs use ring buffers plus a virtualized list that renders only visible rows. Release builds enable `lto = true`, `codegen-units = 1`, `opt-level = "s"` and `strip = true` for a smaller, leaner binary.
 - **Comfortable to keep running**: leave it resident in the background and summon it with the global `⌥⌘L` hotkey; after an AI edit, one click restarts the project without waiting for an IDE to open, index and load the entire codebase.
 
-> Figures are measured on macOS with the v1.0.0 build (DMG / app bundle size and resident main process). Actual memory varies with project count, log volume, window content and the system WebView version.
+> Figures are measured on macOS with the v1.1.0 build (DMG / app bundle size and resident main process). Actual memory varies with workspace size, open panes, log volume and the system WebView version.
 
 ## Screenshots
 
@@ -111,6 +113,13 @@ RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs 
 - Multi-workspace: the workspace button opens recent workspaces (up to 8) or lets you choose another folder. Default scan root is `~/IdeaProjects` (or your home directory if missing).
 - Settings: scan root, scan depth, retained log lines, extra excludes, toolchain paths (Java / Maven / npm / pnpm / yarn / login shell), environment variables; **Toolchain check** with versions; **Export / Import settings JSON**; **Export diagnostics bundle**.
 
+### AI agent integration (CLI + MCP)
+- **`rundock` CLI**: `projects / status / scan / start / stop / restart / pause / resume / build / logs`, with `--json`, `start --wait`, `logs --build` and `stop --all`; projects can be addressed by name or id.
+- **MCP server**: `launchpad mcp` (or `rundock mcp` via symlink) exposes 10 tools over stdio: `rundock_projects`, `rundock_scan`, `rundock_status`, `rundock_start`, `rundock_stop`, `rundock_restart`, `rundock_pause`, `rundock_resume`, `rundock_build`, `rundock_logs`.
+- **Automatic launch**: if the app is not running, the first CLI/MCP call starts RunDock and waits for the control interface (about 1–2 seconds in testing).
+- **Local security**: the control server listens only on a random `127.0.0.1` port and uses a random token stored in `control.json` in the app data directory (mode `0600`). Nothing is exposed to the LAN and no account or cloud service is involved.
+- See [CLI & URL scheme](#cli--url-scheme) for setup/config snippets and [Testing](#testing) for a quick MCP check.
+
 ### Appearance, fonts & system integration
 - 7 theme choices: `Follow System`, `Darcula Classic`, `Light`, `Midnight New UI`, `Solarized Dark`, `Nord`, `Monokai`.
 - Three UI font sizes; **custom fonts** read from the macOS system font library (separate UI and monospace families), applied immediately and remembered.
@@ -124,7 +133,7 @@ RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs 
 
 Get the latest build from [Releases](https://github.com/mediocre20030928/RunDock/releases/latest):
 
-- `RunDock-1.0.0-arm64.dmg` (Apple Silicon)
+- `RunDock-1.1.0-arm64.dmg` (Apple Silicon)
 
 Install:
 
@@ -157,7 +166,76 @@ Install:
 
 ## CLI & URL scheme
 
-**CLI arguments** (honored on a cold launch; use the URL scheme while RunDock is already running):
+### Install the `rundock` command (optional)
+
+The executable inside the app bundle is named `launchpad`; symlink it to use `rundock`:
+
+```bash
+sudo ln -sf "/Applications/RunDock.app/Contents/MacOS/launchpad" /usr/local/bin/rundock
+```
+
+You can also skip the symlink and point MCP configs directly at `/Applications/RunDock.app/Contents/MacOS/launchpad`.
+
+### CLI
+
+```bash
+rundock projects                 # projects + run status + ports/PIDs
+rundock status demo-web --json   # detailed status for one project (JSON)
+rundock scan ~/IdeaProjects      # rescan / switch workspace
+rundock start demo-web --wait    # start and wait until running (default 30s; 0 = return immediately)
+rundock logs demo-web -n 100     # last 100 run-log lines
+rundock build demo-web           # build and wait for status/artifacts (--no-wait returns immediately)
+rundock restart demo-web         # restart
+rundock stop demo-web            # stop one project
+rundock stop --all               # stop all running projects
+rundock pause demo-web && rundock resume demo-web
+rundock logs demo-web --build -n 50
+```
+
+- Project arguments accept an **id** (e.g. `frontend:demo-web`) or a **name** (e.g. `demo-web`); names are case-insensitive and duplicates require the id.
+- If RunDock is not running, the command launches it automatically and waits for the control interface.
+- Exit codes: `0` ok, `1` operation failed/error, `2` usage error or `--wait` timeout. Add `--json` for raw JSON (errors: `{"ok":false,"error":{"code":"...","message":"..."}}`).
+- `rundock logs` returns `{gen, seq, total, more, lines:[{s,t}]}`; pass `seq`/`gen` back via `--since`/`--gen` to fetch only newer lines.
+
+### MCP server (Claude Code / Codex / Cursor, etc.)
+
+```bash
+rundock mcp      # stdio JSON-RPC (MCP 2024-11-05 / 2025-03-26 / 2025-06-18)
+```
+
+Generic client config (Claude Desktop, Cursor, etc.):
+
+```json
+{
+  "mcpServers": {
+    "rundock": {
+      "command": "/Applications/RunDock.app/Contents/MacOS/launchpad",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+- **Claude Code**: `claude mcp add rundock -- /Applications/RunDock.app/Contents/MacOS/launchpad mcp`
+- **Cursor**: add the JSON above to `~/.cursor/mcp.json` or `.cursor/mcp.json` in your project.
+- **Codex** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.rundock]
+command = "/Applications/RunDock.app/Contents/MacOS/launchpad"
+args = ["mcp"]
+```
+
+MCP tools: `rundock_projects`, `rundock_scan`, `rundock_status`, `rundock_start`, `rundock_stop`, `rundock_restart`, `rundock_pause`, `rundock_resume`, `rundock_build`, `rundock_logs`.
+
+- `rundock_start` / `rundock_restart` default `wait_seconds` to **30** (waits for `running`; on timeout returns `timed_out: true` so the agent can inspect logs/status).
+- `rundock_build` waits for completion by default (up to 30 minutes) and returns `status` and `artifacts`; `wait: false` returns immediately.
+- `rundock_stop` without `project` stops every running project; `rundock_logs` accepts `kind: "run" | "build"`, `lines`, `since` and `gen`.
+- Suggested agent loop: edit code → `rundock_build` (backend) → `rundock_restart` → `rundock_logs` to verify; for frontends or self-reloading services just call `rundock_restart`.
+
+### Legacy arguments & URL scheme
+
+**Legacy cold-launch arguments** (still supported; prefer the CLI or URL scheme while RunDock is running):
 
 ```bash
 open -a RunDock --args --root /path/to/workspace --start <project-name>
@@ -177,6 +255,7 @@ open 'rundock://mini'
 ## Data & configuration
 
 - App state: `~/Library/Application Support/com.hong.launchpad/state.json` (scan root, toolchain paths, project overrides).
+- Control interface: `control.json` in the same data directory (`127.0.0.1` port + random token, mode `0600`; removed on normal exit and replaced automatically if a crash leaves it stale).
 - UI preferences (theme, fonts, pane sizes, tool windows, TODOs, presets, etc.) live in WebView `localStorage`.
 - Override the data directory with `LAUNCHPAD_USER_DATA` (tests / multiple instances).
 - Internal names keep the early codename `launchpad` (bundle identifier `com.hong.launchpad`, some `LAUNCHPAD_*` env vars); the public URL scheme is `rundock://`.
@@ -233,7 +312,11 @@ python3 make_icon.py   # updates src-tauri/icons/icon.{icns,png} and preview/Run
     └── src/
         ├── main.rs              # Window, tray, menus, shortcuts, notifications, dialogs
         ├── hotkey.rs            # Carbon global hotkey ⌥⌘L
-        ├── api.rs               # Tauri commands and action dispatch
+        ├── api.rs               # Tauri commands, projects/logs endpoints and action dispatch
+        ├── cli.rs               # rundock CLI parsing and output
+        ├── control.rs           # Loopback control server (token/HTTP) and auto-launch client
+        ├── ops.rs               # Shared project operations for CLI and MCP
+        ├── mcp.rs               # MCP stdio JSON-RPC server and 10 tools
         ├── model.rs             # Settings/project/overrides/logs/status/artifact models
         ├── state.rs             # State file and default scan root
         ├── scanner.rs           # Workspace scan (Spring Boot / frontend)
@@ -259,6 +342,15 @@ LAUNCHPAD_SMOKE_REPORT=/tmp/rundock-report.json \
 
 You can also verify manually: `npm install && bash build.sh && open target/release/bundle/macos/RunDock.app`.
 
+After installing, you can run a minimal CLI/MCP check (RunDock launches itself automatically):
+
+```bash
+/Applications/RunDock.app/Contents/MacOS/launchpad projects
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+  | /Applications/RunDock.app/Contents/MacOS/launchpad mcp
+# Or the full loop: rundock start <project> --wait / rundock logs <project> / rundock stop --all
+```
+
 ## Known limitations & notes
 
 - macOS only; the current release DMG is Apple Silicon (arm64), with no Intel build.
@@ -268,6 +360,7 @@ You can also verify manually: `npm install && bash build.sh && open target/relea
 - The Git window provides commit details and a changed-files list, but does not include a built-in file-level diff viewer yet (use your IDE or `git show`).
 - No auto-update, notarization, or universal binary yet — PRs welcome.
 - The internal codename `launchpad` is kept in package names, bundle identifier and some env vars.
+- CLI / MCP ship with the macOS app and depend on the local GUI app (auto-launched when needed). The control interface binds loopback `127.0.0.1` with a random token, but avoid sharing `control.json`. Tool calls really start/stop local processes and read logs and project directories.
 
 ## Cross-platform status (Windows / Linux)
 

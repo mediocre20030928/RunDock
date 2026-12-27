@@ -9,6 +9,7 @@
     <a href="https://github.com/mediocre20030928/RunDock/releases/latest"><img src="https://img.shields.io/github/v/release/mediocre20030928/RunDock" alt="最新 Release" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%2011%2B%20%7C%20Apple%20Silicon-lightgrey" alt="macOS 11+ | Apple Silicon" />
     <img src="https://img.shields.io/badge/backend-Rust-orange.svg" alt="Rust backend" />
+    <img src="https://img.shields.io/badge/agent-CLI%20%2B%20MCP-7c5cff.svg" alt="Agent CLI + MCP" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
   </p>
 </div>
@@ -30,6 +31,7 @@ AI 编程工具（Claude Code、Codex、Cursor、Windsurf、OpenCode、DSH 或�
 - **不用为了跑项目而开笨重的 IDE**：留在桌面角落，随时一键启动、重启、停止、打包、看日志、看端口和 Git 提交；
 - **和任意 AI 编程工具搭配**：AI 在编辑器/终端里改代码，RunDock 同步看到文件变化并重新扫描、启动；不绑定任何模型、账号或云服务；
 - **本地原生运行**：数据、日志、进程都在本机，零云端依赖；不需要为看日志再开一个终端窗口；
+- **AI Agent 可调用**：内置 `rundock` CLI 与 **MCP Server**，Claude Code、Codex、Cursor 等 agent 可以直接启动/重启/停止/构建项目、读日志、查状态；应用未开启时会自动拉起；
 - **多项目 / 前后端联调友好**：左侧项目树、分屏双输出、工作区概览、TODO、构建记录和底部 Git 窗口，足够覆盖「AI 改完 → 启动 → 看日志 → 验证 → 打包 → 看改动」的日常闭环。
 
 > 写代码仍然用你顺手的 AI 工具或编辑器；RunDock 不是 IDE 替代品，而是把「跑项目」从 IDE 里拆出来的轻量运行台。
@@ -46,17 +48,17 @@ RunDock 把「启动后端 + 启动前端 + 看日志 + 打包产物 + 翻 Git �
 
 > 当前 Release 面向 **macOS 11+ / Apple Silicon（arm64）**。源码可自行在其他平台尝试构建（主要面向 macOS）；Windows / Linux 打包说明见[已知限制](#已知限制与说明)。
 
-## 性能：Rust 原生内核，轻到几乎无感
+## 性能：Rust 原生内核，轻量且启动快
 
 RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用系统自带 WebView（macOS WKWebView），**不打包 Chromium、不内置 Node.js 运行时**，也不是 Electron 壳：
 
-- **安装包极小**：v1.0.0 的 DMG 只有 **3.1 MB**，安装后的 `RunDock.app` 约 **9.4 MB**。
-- **常驻内存轻**：本机实测启动后 Rust 主进程常驻约 **58 MB RSS**；系统 WebView 进程由 macOS 管理，另计。
+- **安装包极小**：v1.1.0 的 DMG 只有 **3.2 MB**，安装后的 `RunDock.app` 约 **9.6 MB**。
+- **内存占用远低于完整 IDE**：实测 1.1.0 主进程常驻约 **110–118 MB RSS**（随工作区规模与面板状态变化）；系统 WebView 进程由 macOS 管理，另计。相比动辄 1 GB 以上的完整 IDE，仍然只是一小部分。
 - **没有重量级运行时启动**：启动时只需要拉起一个原生二进制和静态前端资源，不需要先启动浏览器内核或 Node 服务；相比跑一个 IDE 只为看日志，打开成本低得多。
 - **为高频操作优化**：工作区扫描、进程组管理、端口/URL 就绪解析、Git 调用、日志读取都在 Rust 侧完成；日志使用环形缓冲 + 虚拟列表，只渲染可见行；发布构建启用 `lto = true`、`codegen-units = 1`、`opt-level = "s"`、`strip = true`，二进制更小、常驻更省。
 - **适合常驻**：可以一直开着放在后台，需要时用全局快捷键 `⌥⌘L` 唤出；改完代码点一下重启即可，不用等 IDE 打开、索引和加载整个工程。
 
-> 数据来源：v1.0.0 在本机 macOS 上对 DMG/应用包体积与运行中主进程的实测；实际内存会随项目数量、日志量、窗口内容和系统 WebView 版本变化。
+> 数据来源：v1.1.0 在本机 macOS 上对 DMG/应用包体积与运行中主进程的实测；实际内存会随工作区规模、面板状态、日志量和系统 WebView 版本变化。
 
 ## 界面预览
 
@@ -111,6 +113,13 @@ RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用�
 - 多工作区：顶栏工作区按钮打开「最近工作区（最多 8 个）」或选择其他目录；根目录默认 `~/IdeaProjects`（不存在则主目录）。
 - 设置：扫描根目录、扫描深度、日志行数、排除目录、工具链路径（Java/Maven/npm/pnpm/yarn/登录 Shell）、环境变量；**工具链体检**（显示路径与版本）；**导出/导入设置 JSON**；**导出诊断包**。
 
+### AI Agent 集成（CLI + MCP）
+- **`rundock` CLI**：`projects / status / scan / start / stop / restart / pause / resume / build / logs`，支持 `--json`、`start --wait`、`logs --build`、`stop --all`，可按项目名称或 id 操作。
+- **MCP Server**：`launchpad mcp`（或软链后的 `rundock mcp`）通过 stdio 暴露 10 个工具：`rundock_projects`、`rundock_scan`、`rundock_status`、`rundock_start`、`rundock_stop`、`rundock_restart`、`rundock_pause`、`rundock_resume`、`rundock_build`、`rundock_logs`。
+- **自动拉起**：应用未开启时，CLI / MCP 的第一次调用会自动启动 RunDock 并等待控制接口就绪（实测约 1–2 秒）。
+- **本地安全**：控制接口只监听 `127.0.0.1` 的随机端口，随机 Token 写入数据目录的 `control.json`（权限 `0600`）；不暴露到局域网，不需要账号或云服务。
+- 接入配置、命令示例见[命令行与 URL Scheme](#命令行与-url-scheme)；下方[测试](#测试)也有 MCP 快速验证方法。
+
 ### 外观、字体与系统集成
 - 7 套主题：`跟随系统`、`Darcula 经典`、`亮色`、`午夜 New UI`、`Solarized Dark`、`Nord`、`Monokai`。
 - 界面字号三档（小/中/大）；**自定义字体**：从 macOS 系统字体库读取，可分别选择界面字体与等宽字体，立即生效并记住。
@@ -125,7 +134,7 @@ RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用�
 
 前往 [Releases](https://github.com/mediocre20030928/RunDock/releases/latest) 下载：
 
-- `RunDock-1.0.0-arm64.dmg`（Apple Silicon）
+- `RunDock-1.1.0-arm64.dmg`（Apple Silicon）
 
 安装步骤：
 
@@ -158,7 +167,76 @@ RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用�
 
 ## 命令行与 URL Scheme
 
-**CLI 参数**（冷启动时生效；应用已在运行时请用 URL Scheme）：
+### 安装 `rundock` 命令（可选）
+
+应用包内的可执行文件名为 `launchpad`；做一个软链就能直接用 `rundock`：
+
+```bash
+sudo ln -sf "/Applications/RunDock.app/Contents/MacOS/launchpad" /usr/local/bin/rundock
+```
+
+也可以不建软链，直接把 `/Applications/RunDock.app/Contents/MacOS/launchpad` 填到 MCP 配置里。
+
+### CLI
+
+```bash
+rundock projects                 # 项目 + 运行状态 + 端口/PID
+rundock status demo-web --json   # 单项目详细状态（JSON）
+rundock scan ~/IdeaProjects      # 重新扫描 / 切换工作区
+rundock start demo-web --wait    # 启动并等待就绪（默认等待 30s；0 表示立即返回）
+rundock logs demo-web -n 100     # 最近 100 行运行日志
+rundock build demo-web           # 构建并等待结果与产物（--no-wait 立即返回）
+rundock restart demo-web         # 重启
+rundock stop demo-web            # 停止单项目
+rundock stop --all               # 停止全部运行中的项目
+rundock pause demo-web && rundock resume demo-web
+rundock logs demo-web --build -n 50
+```
+
+- 项目参数可以是 **id**（如 `frontend:demo-web`）或**名称**（如 `demo-web`）；名称不区分大小写，重名时用 id。
+- 应用没开时命令会自动启动 RunDock，等控制接口就绪后执行。
+- 退出码：`0` 成功，`1` 操作失败/错误，`2` 参数错误或 `--wait` 超时；加 `--json` 输出原始 JSON（错误为 `{"ok":false,"error":{"code":"...","message":"..."}}`）。
+- `rundock logs` 返回 `{gen, seq, total, more, lines:[{s,t}]}`；把 `seq`/`gen` 传给 `--since`/`--gen` 可以只取新日志。
+
+### MCP Server（Claude Code / Codex / Cursor 等）
+
+```bash
+rundock mcp      # stdio JSON-RPC（MCP 2024-11-05 / 2025-03-26 / 2025-06-18）
+```
+
+通用客户端配置（Claude Desktop / Cursor 等）：
+
+```json
+{
+  "mcpServers": {
+    "rundock": {
+      "command": "/Applications/RunDock.app/Contents/MacOS/launchpad",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+- **Claude Code**：`claude mcp add rundock -- /Applications/RunDock.app/Contents/MacOS/launchpad mcp`
+- **Cursor**：写入 `~/.cursor/mcp.json` 或项目 `.cursor/mcp.json`（同上 JSON）。
+- **Codex**（`~/.codex/config.toml`）：
+
+```toml
+[mcp_servers.rundock]
+command = "/Applications/RunDock.app/Contents/MacOS/launchpad"
+args = ["mcp"]
+```
+
+MCP 工具：`rundock_projects`、`rundock_scan`、`rundock_status`、`rundock_start`、`rundock_stop`、`rundock_restart`、`rundock_pause`、`rundock_resume`、`rundock_build`、`rundock_logs`。
+
+- `rundock_start` / `rundock_restart` 的 `wait_seconds` 默认 **30**（等待进入 `running`；超时返回 `timed_out: true`，方便 agent 继续查日志/状态）。
+- `rundock_build` 默认等待完成（最长 30 分钟）并返回 `status` 与 `artifacts`；`wait: false` 立即返回。
+- `rundock_stop` 省略 `project` 时停止所有运行中的项目；`rundock_logs` 的 `kind` 可为 `run` / `build`，支持 `lines`、`since`、`gen`。
+- 建议 agent 工作流：改代码 → `rundock_build`（后端）→ `rundock_restart` → `rundock_logs` 验证；前端或自重启服务可直接 `rundock_restart`。
+
+### 兼容参数与 URL Scheme
+
+**旧版冷启动参数**（仍兼容；应用已运行时请用 CLI 或 URL Scheme）：
 
 ```bash
 open -a RunDock --args --root /path/to/workspace --start <项目名>
@@ -178,6 +256,7 @@ open 'rundock://mini'
 ## 数据与配置
 
 - 应用状态：`~/Library/Application Support/com.hong.launchpad/state.json`（扫描根目录、工具链路径、项目覆盖配置）。
+- 控制接口：数据目录下的 `control.json`（`127.0.0.1` 端口 + 随机 Token，权限 `0600`；应用退出后清理，异常退出留下的陈旧文件会在下次 CLI 调用时自动覆盖）。
 - 界面偏好（主题、字体、宽度、工具窗口、TODO、启动方案等）保存在 WebView `localStorage`。
 - 可通过环境变量 `LAUNCHPAD_USER_DATA` 覆盖数据目录（测试/多实例用）。
 - 内部沿用早期工程名 `launchpad`（Bundler ID 仍为 `com.hong.launchpad`，部分环境变量以 `LAUNCHPAD_` 开头）；公开 URL Scheme 为 `rundock://`。
@@ -234,7 +313,11 @@ python3 make_icon.py   # 更新 src-tauri/icons/icon.{icns,png} 与 preview/RunD
     └── src/
         ├── main.rs              # 窗口、托盘、菜单、快捷键、通知、文件对话框
         ├── hotkey.rs            # Carbon 全局快捷键 ⌥⌘L
-        ├── api.rs               # Tauri commands 与 action 分发
+        ├── api.rs               # Tauri commands、projects/logs 接口与 action 分发
+        ├── cli.rs               # rundock CLI 命令解析与输出
+        ├── control.rs           # loopback 控制接口（Token/HTTP）与自动拉起客户端
+        ├── ops.rs               # CLI / MCP 共用的项目操作层
+        ├── mcp.rs               # MCP stdio JSON-RPC Server 与 10 个工具
         ├── model.rs             # 设置/项目/覆盖/日志/状态/产物模型
         ├── state.rs             # 状态文件、默认扫描根目录
         ├── scanner.rs           # 工作区扫描（Spring Boot / 前端）
@@ -260,6 +343,15 @@ LAUNCHPAD_SMOKE_REPORT=/tmp/rundock-report.json \
 
 也可以直接启动应用人工验证：`npm install && bash build.sh && open target/release/bundle/macos/RunDock.app`。
 
+安装好应用后，也可以直接用 CLI/MCP 做最小验证（应用会自动拉起）：
+
+```bash
+/Applications/RunDock.app/Contents/MacOS/launchpad projects
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+  | /Applications/RunDock.app/Contents/MacOS/launchpad mcp
+# 或走完整流程：rundock start <项目> --wait / rundock logs <项目> / rundock stop --all
+```
+
 ## 已知限制与说明
 
 - 仅面向 macOS；当前 Release 安装包为 Apple Silicon（arm64），未提供 Intel 构建。
@@ -269,6 +361,7 @@ LAUNCHPAD_SMOKE_REPORT=/tmp/rundock-report.json \
 - Git 窗口提供提交详情与变更文件列表，暂未内置文件级 diff 查看器（可结合 IDEA / `git show` 查看）。
 - 暂无自动更新、代码签名公证、Intel 通用包；欢迎提交 PR。
 - 项目早期内部代号为 `launchpad`，因此包名/Bundle ID/环境变量保留了该前缀。
+- CLI / MCP 随 macOS 应用一起提供，依赖本机 GUI 应用（未运行时自动拉起）；控制接口只监听 `127.0.0.1` 并使用随机 Token，但仍建议不要公开 `control.json`。工具调用会真实启动/停止本机进程、读取日志与项目目录。
 
 ## 跨平台状态（Windows / Linux）
 

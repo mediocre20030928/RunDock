@@ -68,6 +68,48 @@ pub fn default_scan_root() -> String {
     }
 }
 
+/// Data directory used by the CLI / MCP client. Must match the GUI's app data dir.
+pub fn cli_data_dir() -> PathBuf {
+    if let Ok(value) = std::env::var("LAUNCHPAD_USER_DATA") {
+        if !value.trim().is_empty() {
+            return PathBuf::from(value);
+        }
+    }
+    default_app_data_dir()
+}
+
+#[cfg(target_os = "macos")]
+pub fn default_app_data_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
+    Path::new(&home).join("Library").join("Application Support").join("com.hong.launchpad")
+}
+
+#[cfg(target_os = "windows")]
+pub fn default_app_data_dir() -> PathBuf {
+    let base = std::env::var("APPDATA")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = std::env::var("USERPROFILE").unwrap_or_else(|_| ".".to_string());
+            Path::new(&home).join("AppData").join("Roaming")
+        });
+    base.join("com.hong.launchpad")
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn default_app_data_dir() -> PathBuf {
+    let base = std::env::var("XDG_DATA_HOME")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+            Path::new(&home).join(".local").join("share")
+        });
+    base.join("com.hong.launchpad")
+}
+
 impl AppState {
     pub fn new(app: &tauri::AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         use tauri::Manager;

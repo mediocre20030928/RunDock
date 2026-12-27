@@ -6,7 +6,7 @@ use crate::process::{self, Runtime, Build};
 use crate::scanner;
 use crate::state::{AppState, Core};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -243,6 +243,103 @@ fn handle_state(core: &Arc<Core>, params: &Value) -> Result<Value, ApiError> {
     }))
 }
 
+fn handle_projects(core: &Arc<Core>) -> Value {
+    let settings = core.settings();
+    let root = scan_root(core);
+    let (projects, overrides, runtimes, builds) = {
+        let data = core.data.lock().unwrap();
+        (
+            data.projects.values().cloned().collect::<Vec<_>>(),
+            data.persisted.overrides.clone(),
+            data.runtimes.clone(),
+            data.builds.clone(),
+        )
+    };
+    let mut views: Vec<ProjectView> = projects
+        .iter()
+        .map(|project| {
+            view_for(
+                project,
+                &settings,
+                overrides.get(&project.id).unwrap_or(&Overrides::default()),
+                false,
+            )
+        })
+        .collect();
+    let mut seen: HashSet<String> = views.iter().map(|view| view.id.clone()).collect();
+    for (id, runtime) in &runtimes {
+        if seen.contains(id) {
+            continue;
+        }
+        if runtime.data.lock().unwrap().alive {
+            if let Some(view) = process::orphan_view(runtime) {
+                seen.insert(id.clone());
+                views.push(view);
+            }
+        }
+    }
+    views.sort_by(|a, b| {
+        a.kind
+            .cmp(&b.kind)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let mut statuses = serde_json::Map::new();
+    let mut build_statuses = serde_json::Map::new();
+    for view in &views {
+        let status = match runtimes.get(&view.id) {
+            Some(runtime) => process::runtime_payload(runtime),
+            None => process::idle_status(),
+        };
+        statuses.insert(view.id.clone(), serde_json::to_value(status).unwrap_or(Value::Null));
+        let build = match builds.get(&view.id) {
+            Some(build) => process::build_payload(build),
+            None => process::idle_build_payload(),
+        };
+        build_statuses.insert(view.id.clone(), serde_json::to_value(build).unwrap_or(Value::Null));
+    }
+    json!({
+        "root": root,
+        "projects": views,
+        "statuses": statuses,
+        "buildStatuses": build_statuses,
+    })
+}
+
+fn handle_logs(core: &Arc<Core>, params: &Value) -> Result<Value, ApiError> {
+    let id = require_id(params);
+    let kind = if p_str(params, "kind") == "build" { "build" } else { "run" };
+    let lines = p_u64(params, "lines").unwrap_or(100).clamp(1, 20000) as usize;
+    let since = p_u64(params, "since").unwrap_or(0);
+    let gen = p_u64(params, "gen");
+    let (exists, runtime, has_build) = {
+        let data = core.data.lock().unwrap();
+        (
+            data.projects.contains_key(&id)
+                || data.runtimes.contains_key(&id)
+                || data.builds.contains_key(&id),
+            data.runtimes.get(&id).cloned(),
+            data.builds.contains_key(&id),
+        )
+    };
+    if !exists {
+        return Err(err("launchpad/unknown-project", "项目不在当前扫描结果里，请重新扫描"));
+    }
+    let payload = if kind == "build" {
+        if has_build {
+            process::build_logs_public(core, &id, since, lines, gen)
+        } else {
+            process::empty_logs()
+        }
+    } else {
+        match runtime {
+            Some(runtime) => process::runtime_logs(&runtime, since, lines, gen),
+            None => process::empty_logs(),
+        }
+    };
+    Ok(json!({ "id": id, "kind": kind, "logs": payload }))
+}
+
 fn handle_bootstrap(core: &Arc<Core>) -> Value {
     let root = scan_root(core);
     let settings = core.data.lock().unwrap().persisted.settings.clone();
@@ -336,6 +433,8 @@ pub fn handle(app: &tauri::AppHandle, core: &Arc<Core>, method: &str, params: Va
         "bootstrap" => Ok(handle_bootstrap(core)),
         "scan" => handle_scan(core, &params),
         "state" => handle_state(core, &params),
+        "projects" => Ok(handle_projects(core)),
+        "logs" => handle_logs(core, &params),
         "start" => {
             let id = require_id(&params);
             process::start_project(core, &id)
