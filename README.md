@@ -1,20 +1,40 @@
 <div align="center">
   <img src="docs/screenshots/icon.png" width="120" alt="RunDock 图标" />
   <h1>RunDock</h1>
-  <p><strong>IDEA 风格的项目启动器与 Git 工作台</strong><br/>为 macOS 打造的本地开发服务控制台，用 Tauri 2 + Rust + React 构建。</p>
+  <p><strong>AI 写代码，RunDock 跑项目</strong><br/>为 AI 编程时代打造的轻量项目运行台与 Git 工作台 · macOS · Tauri 2 + Rust</p>
   <p>
     <a href="README.en.md">English</a> · <strong>简体中文</strong>
   </p>
   <p>
     <a href="https://github.com/mediocre20030928/RunDock/releases/latest"><img src="https://img.shields.io/github/v/release/mediocre20030928/RunDock" alt="最新 Release" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%2011%2B%20%7C%20Apple%20Silicon-lightgrey" alt="macOS 11+ | Apple Silicon" />
+    <img src="https://img.shields.io/badge/backend-Rust-orange.svg" alt="Rust backend" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
   </p>
 </div>
 
 ![RunDock 暗色界面](docs/screenshots/dark.png)
 
-## 简介
+## 为什么做 RunDock：AI 写代码，RunDock 跑项目
+
+AI 编程工具（Claude Code、Codex、Cursor、Windsurf、OpenCode、DSH 或任意 CLI Agent）已经能很快地写代码、改 Bug、加功能，但「把项目真正跑起来并验证」仍然很笨重：
+
+- 为了启动一个后端或前端、看实时日志、处理端口占用、重新打包、翻 Git 提交，往往要打开整个 IntelliJ IDEA / WebStorm 之类的重型 IDE；
+- IDE 启动慢、吃内存，还要重新索引、弹提示、抢焦点；如果只是让 AI 改完代码后跑一下看结果，这一步非常不划算；
+- 只用终端脚本又容易忘记进程、端口冲突、日志刷丢、构建产物找不到，多服务联调更难。
+
+**RunDock 就是为这个场景做的：AI 负责写代码，RunDock 负责把项目跑起来。**
+
+它不写代码、不做补全、不装语言服务器，只专注「运行与验证」这一件事：
+
+- **不用为了跑项目而开笨重的 IDE**：留在桌面角落，随时一键启动、重启、停止、打包、看日志、看端口和 Git 提交；
+- **和任意 AI 编程工具搭配**：AI 在编辑器/终端里改代码，RunDock 同步看到文件变化并重新扫描、启动；不绑定任何模型、账号或云服务；
+- **本地原生运行**：数据、日志、进程都在本机，零云端依赖；不需要为看日志再开一个终端窗口；
+- **多项目 / 前后端联调友好**：左侧项目树、分屏双输出、工作区概览、TODO、构建记录和底部 Git 窗口，足够覆盖「AI 改完 → 启动 → 看日志 → 验证 → 打包 → 看改动」的日常闭环。
+
+> 写代码仍然用你顺手的 AI 工具或编辑器；RunDock 不是 IDE 替代品，而是把「跑项目」从 IDE 里拆出来的轻量运行台。
+
+### 它能做什么
 
 RunDock 把「启动后端 + 启动前端 + 看日志 + 打包产物 + 翻 Git 提交」收进一个仿 IntelliJ IDEA Darcula 风格的窗口：
 
@@ -24,7 +44,19 @@ RunDock 把「启动后端 + 启动前端 + 看日志 + 打包产物 + 翻 Git �
 - 可以同时看两个项目的输出（分屏），也可以把任意一个项目切到迷你日志模式。
 - 原生菜单、托盘、退出确认与全部界面文案支持 **中文 / English** 实时切换。
 
-> 当前 Release 面向 **macOS 11+ / Apple Silicon（arm64）**。源码可自行在其他平台尝试构建（主要面向 macOS）。
+> 当前 Release 面向 **macOS 11+ / Apple Silicon（arm64）**。源码可自行在其他平台尝试构建（主要面向 macOS）；Windows / Linux 打包说明见[已知限制](#已知限制与说明)。
+
+## 性能：Rust 原生内核，轻到几乎无感
+
+RunDock 的后端内核全部使用 **Rust** 编写（Tauri 2），界面使用系统自带 WebView（macOS WKWebView），**不打包 Chromium、不内置 Node.js 运行时**，也不是 Electron 壳：
+
+- **安装包极小**：v1.0.0 的 DMG 只有 **3.1 MB**，安装后的 `RunDock.app` 约 **9.4 MB**。
+- **常驻内存轻**：本机实测启动后 Rust 主进程常驻约 **58 MB RSS**；系统 WebView 进程由 macOS 管理，另计。
+- **没有重量级运行时启动**：启动时只需要拉起一个原生二进制和静态前端资源，不需要先启动浏览器内核或 Node 服务；相比跑一个 IDE 只为看日志，打开成本低得多。
+- **为高频操作优化**：工作区扫描、进程组管理、端口/URL 就绪解析、Git 调用、日志读取都在 Rust 侧完成；日志使用环形缓冲 + 虚拟列表，只渲染可见行；发布构建启用 `lto = true`、`codegen-units = 1`、`opt-level = "s"`、`strip = true`，二进制更小、常驻更省。
+- **适合常驻**：可以一直开着放在后台，需要时用全局快捷键 `⌥⌘L` 唤出；改完代码点一下重启即可，不用等 IDE 打开、索引和加载整个工程。
+
+> 数据来源：v1.0.0 在本机 macOS 上对 DMG/应用包体积与运行中主进程的实测；实际内存会随项目数量、日志量、窗口内容和系统 WebView 版本变化。
 
 ## 界面预览
 
@@ -231,11 +263,21 @@ LAUNCHPAD_SMOKE_REPORT=/tmp/rundock-report.json \
 ## 已知限制与说明
 
 - 仅面向 macOS；当前 Release 安装包为 Apple Silicon（arm64），未提供 Intel 构建。
+- **Windows / Linux 尚未发布**：Tauri 本身支持 Windows / Linux，但当前代码依赖 macOS 专用能力（Unix 进程组与信号、`lsof` 端口检测、`osascript` 通知/确认框、`open`、CoreText 字体列表、Carbon 全局快捷键、macOS 打包脚本等），需要完成跨平台适配并接入 CI 构建矩阵后才能提供可用安装包，详见下方「跨平台状态」。
 - 应用使用 ad-hoc 签名、未经过 Apple 公证，首次启动需要右键「打开」或移除 quarantine 属性。
 - 英文模式下，界面、弹窗、菜单与系统提示均为英文；但 **后端进程原始日志、第三方工具（Maven / npm / git 等）输出、系统原始错误文本** 保持原文。
 - Git 窗口提供提交详情与变更文件列表，暂未内置文件级 diff 查看器（可结合 IDEA / `git show` 查看）。
 - 暂无自动更新、代码签名公证、Intel 通用包；欢迎提交 PR。
 - 项目早期内部代号为 `launchpad`，因此包名/Bundle ID/环境变量保留了该前缀。
+
+## 跨平台状态（Windows / Linux）
+
+当前发布包仅支持 macOS（Apple Silicon）。**Windows / Linux 安装包不能从现有代码直接构建**：
+
+- **Linux（较接近）**：Unix 进程组/信号逻辑可复用，但端口检测（`lsof` 并非所有发行版预装）、通知/确认框（`osascript`）、打开文件（`open`）、系统字体（CoreText）、全局快捷键、URL Scheme、托盘与 `.deb`/AppImage 打包需要替换；Tauri Linux 依赖 WebKitGTK 与系统库。
+- **Windows（工作量更大）**：进程控制目前围绕 POSIX 信号与进程组构建，需要改为 Windows Job Object / 进程树终止 / 暂停恢复（或调整暂停能力）；端口检测、Shell 命令与路径、`.cmd`/`.exe` 解析、通知、字体、快捷键、图标（`.ico`）、`nsis`/`msi` 打包均需适配，前端 `⌘` 快捷键与标题栏布局也要适配 `Ctrl` / 系统窗口样式。
+- **构建方式**：Windows 包必须在 Windows runner 上构建；Linux 包需在 Ubuntu runner（或相应容器）上构建并安装系统依赖；macOS 包继续在 macOS runner 上构建。后续可通过 GitHub Actions 的 macOS / Ubuntu / Windows 矩阵分别出包并上传 Release。
+- 当前 roadmap：先补 Linux 适配与 CI 构建，再完成 Windows 平台层与打包（欢迎 PR / 赞助构建机）。
 
 ## 贡献
 

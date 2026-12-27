@@ -1,20 +1,40 @@
 <div align="center">
   <img src="docs/screenshots/icon.png" width="120" alt="RunDock icon" />
   <h1>RunDock</h1>
-  <p><strong>An IDEA-style project launcher and Git workbench for macOS</strong><br/>Built with Tauri 2, Rust and React.</p>
+  <p><strong>AI writes the code. RunDock runs the project.</strong><br/>A lightweight project runner and Git workbench for the AI coding era · macOS · Tauri 2 + Rust</p>
   <p>
     <strong>English</strong> · <a href="README.md">简体中文</a>
   </p>
   <p>
     <a href="https://github.com/mediocre20030928/RunDock/releases/latest"><img src="https://img.shields.io/github/v/release/mediocre20030928/RunDock" alt="Latest release" /></a>
     <img src="https://img.shields.io/badge/platform-macOS%2011%2B%20%7C%20Apple%20Silicon-lightgrey" alt="macOS 11+ | Apple Silicon" />
+    <img src="https://img.shields.io/badge/backend-Rust-orange.svg" alt="Rust backend" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
   </p>
 </div>
 
 ![RunDock dark UI](docs/screenshots/dark.png)
 
-## Overview
+## Why RunDock: AI writes the code, RunDock runs the project
+
+AI coding tools (Claude Code, Codex, Cursor, Windsurf, OpenCode, DSH or any CLI agent) can write code, fix bugs and add features fast. But actually **running and verifying the project** is still painfully heavy:
+
+- Starting a backend or frontend, watching live logs, resolving port conflicts, rebuilding and browsing Git history usually means opening a full heavyweight IDE such as IntelliJ IDEA or WebStorm.
+- Heavy IDEs start slowly, consume lots of memory, re-index, pop up notifications and steal focus. Opening one just to let an AI-written change run is a bad trade.
+- Terminal scripts alone leave stray processes, port conflicts, lost logs and stray build artifacts behind — especially with multiple services.
+
+**RunDock exists for this workflow: AI writes the code, RunDock runs the project.**
+
+It does not write code, autocomplete or host a language server. It focuses on one job — running and verifying:
+
+- **No heavy IDE needed just to run a project**: keep RunDock parked on your desktop and start, restart, stop, build, read logs, inspect ports and browse Git in one click.
+- **Pairs with any AI coding tool**: edit with your AI tool/editor while RunDock keeps the workspace scanned and ready. No model, account or cloud service is tied to RunDock.
+- **Local and native**: data, logs and processes stay on your machine. No cloud dependency, and no extra terminal window just to watch logs.
+- **Friendly to multi-service and frontend + backend work**: project tree, split-view consoles, workspace overview, TODO, build history and a bottom Git window cover the loop from "AI changed code" to "start → read logs → verify → build → inspect changes".
+
+> Keep writing code in the AI tool or editor you like. RunDock is not an IDE replacement — it is the lightweight runner carved out of the IDE.
+
+### What it does
 
 RunDock brings **backend + frontend startup, live logs, build artifacts and Git history** into a single window styled after IntelliJ IDEA's classic Darcula UI:
 
@@ -24,7 +44,19 @@ RunDock brings **backend + frontend startup, live logs, build artifacts and Git 
 - Split view for watching two services side by side, plus a focused mini log mode.
 - Native menus, tray menu, quit confirmation and the entire UI can switch live between **中文 and English**.
 
-> The current release targets **macOS 11+ on Apple Silicon (arm64)**. Other platforms are not packaged; the source is primarily macOS-focused.
+> The current release targets **macOS 11+ on Apple Silicon (arm64)**. Other platforms are not packaged; the source is primarily macOS-focused. See [Known limitations](#known-limitations--notes) for Windows / Linux status.
+
+## Performance: a Rust-native core that is light enough to replace a heavy IDE
+
+RunDock's entire backend core is written in **Rust** (Tauri 2), and the UI runs in the system WebView (macOS WKWebView). It **does not bundle Chromium or a Node.js runtime**, and it is not an Electron shell:
+
+- **Tiny installer**: the v1.0.0 DMG is **3.1 MB**; the installed `RunDock.app` is about **9.4 MB**.
+- **Light resident footprint**: on this machine, the Rust main process sits at about **58 MB RSS** after launch; system WebView processes are managed by macOS and measured separately.
+- **No heavyweight runtime startup**: launching needs only a native binary plus static frontend assets — no embedded browser engine or Node service to spin up first. That is a fraction of the cost of opening an IDE just to read logs.
+- **Optimized for frequent actions**: workspace scanning, process-group management, port/URL readiness parsing, Git calls and log reading all happen in Rust. Logs use ring buffers plus a virtualized list that renders only visible rows. Release builds enable `lto = true`, `codegen-units = 1`, `opt-level = "s"` and `strip = true` for a smaller, leaner binary.
+- **Comfortable to keep running**: leave it resident in the background and summon it with the global `⌥⌘L` hotkey; after an AI edit, one click restarts the project without waiting for an IDE to open, index and load the entire codebase.
+
+> Figures are measured on macOS with the v1.0.0 build (DMG / app bundle size and resident main process). Actual memory varies with project count, log volume, window content and the system WebView version.
 
 ## Screenshots
 
@@ -230,11 +262,21 @@ You can also verify manually: `npm install && bash build.sh && open target/relea
 ## Known limitations & notes
 
 - macOS only; the current release DMG is Apple Silicon (arm64), with no Intel build.
+- **Windows / Linux packages are not available yet**: Tauri itself supports both platforms, but the current code relies on macOS-specific capabilities (Unix process groups and signals, `lsof` port checks, `osascript` notifications/dialogs, `open`, CoreText font listing, Carbon global hotkey, macOS packaging script, etc.). A cross-platform port plus a CI build matrix is required before shipping usable packages — see "Cross-platform status" below.
 - Ad-hoc signed and not notarized; right-click Open or strip the quarantine attribute on first launch.
 - In English mode, the UI, dialogs, menus and system prompts are translated; raw backend process logs, third-party tool output (Maven / npm / git) and system-level error text remain as produced.
 - The Git window provides commit details and a changed-files list, but does not include a built-in file-level diff viewer yet (use your IDE or `git show`).
 - No auto-update, notarization, or universal binary yet — PRs welcome.
 - The internal codename `launchpad` is kept in package names, bundle identifier and some env vars.
+
+## Cross-platform status (Windows / Linux)
+
+The current release supports macOS (Apple Silicon) only. **Windows and Linux packages cannot be built from the current code as-is**:
+
+- **Linux (closer)**: Unix process groups/signals can largely be reused, but port inspection (`lsof` is not preinstalled everywhere), notifications/confirm dialogs (`osascript`), opening paths (`open`), system font listing (CoreText), global hotkey, URL scheme, tray and `.deb`/AppImage packaging need replacements; Tauri's Linux build also depends on WebKitGTK and system libraries.
+- **Windows (larger port)**: process supervision is built around POSIX signals and process groups; it needs a Windows backend (Job Objects, process-tree termination, pause/resume via native APIs or adjusted pause semantics). Port inspection, shell commands and paths, `.cmd`/`.exe` resolution, notifications, fonts, hotkeys, `.ico` icon, `nsis`/`msi` packaging must be adapted too, along with frontend `⌘` shortcuts/key handling and native title-bar styling.
+- **Build strategy**: Windows packages must be built on a Windows runner; Linux packages on an Ubuntu runner (or matching container) with system dependencies installed; macOS builds continue on a macOS runner. A GitHub Actions macOS / Ubuntu / Windows matrix can build and upload each asset to a Release once the port is done.
+- Current roadmap: Linux support and CI builds first, then the Windows platform layer and packaging (PRs / build-machine sponsorship welcome).
 
 ## Contributing
 
